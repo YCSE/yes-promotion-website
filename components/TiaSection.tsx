@@ -1,12 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Section3Tia from '@/components/Section3Tia'
 import TiaModal from '@/components/TiaModal'
 import TiaShowcaseImage from '@/components/TiaShowcaseImage'
 
 export default function TiaSection() {
   const [isTiaModalOpen, setIsTiaModalOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   return (
     <>
@@ -35,6 +36,7 @@ export default function TiaSection() {
 
             <div className="flex justify-center lg:col-span-2">
               <button
+                ref={triggerRef}
                 type="button"
                 onClick={() => setIsTiaModalOpen(true)}
                 className="cta-pill-button cta-pill-button-light relative border-border-gray2 border-solid hover:bg-black hover:text-white transition-all duration-300 group"
@@ -48,7 +50,7 @@ export default function TiaSection() {
         </div>
       </section>
 
-      <TiaModal isOpen={isTiaModalOpen} onClose={() => setIsTiaModalOpen(false)} />
+      <TiaModal isOpen={isTiaModalOpen} onClose={() => setIsTiaModalOpen(false)} triggerRef={triggerRef} />
     </>
   )
 }
