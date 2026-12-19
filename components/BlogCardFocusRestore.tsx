@@ -31,6 +31,8 @@ export default function BlogCardFocusRestore() {
   const pathname = usePathname()
   const pendingRef = useRef<{ source: string; dest: string } | null>(null)
   const framesRef = useRef<number[]>([])
+  const lastPathRef = useRef<string>('')
+  const historyReturnRef = useRef(false)
 
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
@@ -62,13 +64,37 @@ export default function BlogCardFocusRestore() {
     return () => document.removeEventListener('click', onClick, true)
   }, [])
 
+  // Observe history traversal before the pathname effect runs. Restoration
+  // is allowed only for a real popstate return from the recorded destination
+  // to the recorded source; ordinary Home navigation sets no such flag.
   useEffect(() => {
+    const onPopState = () => {
+      const pending = pendingRef.current
+      if (!pending) return
+      const current = normalizePath(window.location.pathname)
+      if (current === pending.source && normalizePath(lastPathRef.current) === pending.dest) {
+        historyReturnRef.current = true
+      } else if (current !== pending.source && current !== pending.dest) {
+        pendingRef.current = null // unrelated history entry: drop stale pending
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  useEffect(() => {
+    lastPathRef.current = pathname
     const pending = pendingRef.current
     if (!pending) return
     const current = normalizePath(pathname)
     if (current === pending.dest) return // forward navigation: keep pending
     if (current !== pending.source) {
       pendingRef.current = null // unrelated navigation: drop stale pending
+      return
+    }
+    if (!historyReturnRef.current) {
+      // Ordinary (non-history) return to home: clear stale pending, no focus.
+      pendingRef.current = null
       return
     }
     let cancelled = false
@@ -87,10 +113,12 @@ export default function BlogCardFocusRestore() {
         if (document.activeElement === document.body) {
           match.focus({ preventScroll: true })
         }
+        historyReturnRef.current = false
         pendingRef.current = null
         return
       }
       if (++attempts >= MAX_ATTEMPTS) {
+        historyReturnRef.current = false
         pendingRef.current = null
         return
       }
