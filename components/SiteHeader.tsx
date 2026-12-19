@@ -88,7 +88,7 @@ export default function SiteHeader() {
     <header
       className={`fixed inset-x-0 top-0 z-40 w-full border-b border-gray-100 bg-white ${headerShadowClass} transition-transform duration-500 ease-out ${
         isVisible ? 'translate-y-0' : '-translate-y-full'
-      }`}
+      } has-[:focus-visible]:translate-y-0 has-[:focus-visible]:transition-none`}
     >
       <div className="page-shell">
         <div className="flex h-16 items-center justify-between">
