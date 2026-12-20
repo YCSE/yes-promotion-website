@@ -136,6 +136,7 @@ export default function BlogPageClient({ posts }: BlogPageClientProps) {
             {featuredPost && (
               <Link
                 href={`/blog/${featuredPost.slug}`}
+                aria-label={featuredPost.title}
                 ref={(node) => {
                   if (node) linkRefs.current.set(featuredPost.slug, node)
                   else linkRefs.current.delete(featuredPost.slug)
@@ -198,6 +199,7 @@ export default function BlogPageClient({ posts }: BlogPageClientProps) {
                   <Link
                     key={post.slug}
                     href={`/blog/${post.slug}`}
+                    aria-label={post.title}
                     onClick={(event) => handleArticleClick(event, post)}
                     ref={(node) => {
                       if (node) linkRefs.current.set(post.slug, node)
