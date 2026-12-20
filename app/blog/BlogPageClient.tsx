@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { format } from 'date-fns'
@@ -21,14 +21,28 @@ interface BlogPageClientProps {
 
 export default function BlogPageClient({ posts }: BlogPageClientProps) {
   const [displayCount, setDisplayCount] = useState(7) // Show featured + 6 posts initially
-  
+  const pendingFocusSlugRef = useRef<string | null>(null)
+  const linkRefs = useRef(new Map<string, HTMLAnchorElement>())
+
   const featuredPost = posts[0]
   const remainingPosts = posts.slice(1, displayCount)
   const hasMore = displayCount < posts.length
 
-  const handleLoadMore = () => {
+  // Keyboard activation only (native click detail 0 for Enter/Space): remember
+  // the first newly added post so the committed render can focus it once.
+  const handleLoadMore = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (event.detail === 0) {
+      pendingFocusSlugRef.current = posts[displayCount]?.slug ?? null
+    }
     setDisplayCount(prev => Math.min(prev + 6, posts.length))
   }
+
+  useEffect(() => {
+    const slug = pendingFocusSlugRef.current
+    if (!slug) return
+    pendingFocusSlugRef.current = null
+    linkRefs.current.get(slug)?.focus()
+  }, [displayCount])
 
   return (
     <div data-header-theme="light" className="min-h-screen bg-white">
@@ -100,10 +114,14 @@ export default function BlogPageClient({ posts }: BlogPageClientProps) {
             {remainingPosts.length > 0 && (
               <div className="mx-auto grid w-full max-w-[1080px] grid-cols-2 gap-4 mb-[40px] md:grid-cols-2 md:gap-10 lg:grid-cols-3 lg:mb-[50px]">
                 {remainingPosts.map((post) => (
-                  <Link 
-                    key={post.slug} 
+                  <Link
+                    key={post.slug}
                     href={`/blog/${post.slug}`}
-                    className="group"
+                    ref={(node) => {
+                      if (node) linkRefs.current.set(post.slug, node)
+                      else linkRefs.current.delete(post.slug)
+                    }}
+                    className="group scroll-mt-24 md:scroll-mt-28"
                   >
                     <article className="bg-white h-full flex flex-col">
                       {/* Square Image */}
