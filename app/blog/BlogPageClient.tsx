@@ -215,7 +215,7 @@ export default function BlogPageClient({ posts }: BlogPageClientProps) {
                       if (node) linkRefs.current.set(post.slug, node)
                       else linkRefs.current.delete(post.slug)
                     }}
-                    className="group scroll-mt-24 md:scroll-mt-28"
+                    className="group scroll-mt-24 md:scroll-mt-28 scroll-mb-2"
                   >
                     <article className="bg-white h-full flex flex-col">
                       {/* Square Image */}
