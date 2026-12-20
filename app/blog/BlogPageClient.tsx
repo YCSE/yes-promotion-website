@@ -44,6 +44,82 @@ export default function BlogPageClient({ posts }: BlogPageClientProps) {
     linkRefs.current.get(slug)?.focus()
   }, [displayCount])
 
+  // Save the expanded list state on the current /blog/ history entry before
+  // an unmodified same-tab primary activation of an article Link, so a
+  // browser Back can restore the count and last-read position. Next
+  // preserves custom history state on restoration and clears it on normal
+  // pushes, so fresh/direct visits start at 7 again.
+  const handleArticleClick = (event: React.MouseEvent<HTMLAnchorElement>, post: PostData) => {
+    if (
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.defaultPrevented ||
+      event.currentTarget.hasAttribute('target') ||
+      event.currentTarget.hasAttribute('download') ||
+      displayCount <= 7
+    ) {
+      return
+    }
+    try {
+      window.history.replaceState(
+        {
+          ...(window.history.state ?? {}),
+          ycseBlogList: {
+            count: displayCount,
+            slug: post.slug,
+            top: event.currentTarget.getBoundingClientRect().top,
+          },
+        },
+        ''
+      )
+    } catch {
+      // Storage/history unavailable: degrade to the previous reset behavior.
+    }
+  }
+
+  // Restore from this entry's history state on mount only (no SSR change:
+  // the first render stays at 7). After the expanded DOM commits, correct
+  // any lost position with one instant scoped delta if needed.
+  useEffect(() => {
+    const path = window.location.pathname.replace(/\/+$/, '') || '/'
+    if (path !== '/blog') return
+    let saved: unknown
+    try {
+      saved = (window.history.state as { ycseBlogList?: unknown } | null)?.ycseBlogList
+    } catch {
+      return
+    }
+    if (!saved || typeof saved !== 'object') return
+    const { count, slug, top } = saved as { count?: unknown; slug?: unknown; top?: unknown }
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 7 || count > posts.length) return
+    if (typeof slug !== 'string' || !posts.some((post) => post.slug === slug)) return
+    if (typeof top !== 'number' || !Number.isFinite(top)) return
+    setDisplayCount(count)
+    const frames: number[] = []
+    let cancelled = false
+    let attempts = 0
+    const tryCorrect = () => {
+      if (cancelled) return
+      const el = linkRefs.current.get(slug)
+      if (el) {
+        const delta = el.getBoundingClientRect().top - top
+        if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: 'instant' })
+        return
+      }
+      if (++attempts >= 30) return
+      frames.push(requestAnimationFrame(tryCorrect))
+    }
+    frames.push(requestAnimationFrame(tryCorrect))
+    return () => {
+      cancelled = true
+      frames.forEach((id) => cancelAnimationFrame(id))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   return (
     <div data-header-theme="light" className="min-h-screen bg-white">
       {/* Blog Posts Section */}
@@ -58,8 +134,13 @@ export default function BlogPageClient({ posts }: BlogPageClientProps) {
           <>
             {/* Featured Post */}
             {featuredPost && (
-              <Link 
+              <Link
                 href={`/blog/${featuredPost.slug}`}
+                ref={(node) => {
+                  if (node) linkRefs.current.set(featuredPost.slug, node)
+                  else linkRefs.current.delete(featuredPost.slug)
+                }}
+                onClick={(event) => handleArticleClick(event, featuredPost)}
                 data-header-static-zone="true"
                 className="group block mb-[80px] md:mb-[100px]"
               >
@@ -117,6 +198,7 @@ export default function BlogPageClient({ posts }: BlogPageClientProps) {
                   <Link
                     key={post.slug}
                     href={`/blog/${post.slug}`}
+                    onClick={(event) => handleArticleClick(event, post)}
                     ref={(node) => {
                       if (node) linkRefs.current.set(post.slug, node)
                       else linkRefs.current.delete(post.slug)
