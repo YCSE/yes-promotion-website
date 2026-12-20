@@ -95,9 +95,9 @@ export default function BlogPageClient({ posts }: BlogPageClientProps) {
     if (!saved || typeof saved !== 'object') return
     const { count, slug, top } = saved as { count?: unknown; slug?: unknown; top?: unknown }
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 7 || count > posts.length) return
+    setDisplayCount(count)
     if (typeof slug !== 'string' || !posts.some((post) => post.slug === slug)) return
     if (typeof top !== 'number' || !Number.isFinite(top)) return
-    setDisplayCount(count)
     const frames: number[] = []
     let cancelled = false
     let attempts = 0
@@ -107,6 +107,16 @@ export default function BlogPageClient({ posts }: BlogPageClientProps) {
       if (el) {
         const delta = el.getBoundingClientRect().top - top
         if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: 'instant' })
+        // Keep the expanded count, but let the browser restore newer scroll
+        // positions on subsequent visits to this entry.
+        try {
+          const state = window.history.state
+          if (state?.ycseBlogList === saved) {
+            window.history.replaceState({ ...state, ycseBlogList: { count } }, '')
+          }
+        } catch {
+          // The position has already been restored even if history is read-only.
+        }
         return
       }
       if (++attempts >= 30) return
