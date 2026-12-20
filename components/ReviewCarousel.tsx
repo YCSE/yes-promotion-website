@@ -141,7 +141,7 @@ const ReviewCarousel = () => {
         <button
           type="button"
           onClick={() => setIsPaused((paused) => !paused)}
-          className="cta-pill-button cta-pill-button-light border-border-gray2 border-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yes-blue"
+          className="cta-pill-button cta-pill-button-light scroll-mt-24 border-border-gray2 border-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yes-blue md:scroll-mt-28"
         >
           <span className="type-button-primary text-center text-black">
             {isPaused ? '후기 자동 이동 재생' : '후기 자동 이동 일시정지'}
