@@ -25,6 +25,7 @@ export default function BlogSection() {
             <Link
               key={post.slug}
               href={`/blog/${post.slug}`}
+              data-blog-card-link
               className="group"
             >
               <article className="h-full flex flex-col">
@@ -63,6 +64,7 @@ export default function BlogSection() {
             <Link
               key={post.slug}
               href={`/blog/${post.slug}`}
+              data-blog-card-link
               className="group"
             >
               <article className="h-full flex flex-col">

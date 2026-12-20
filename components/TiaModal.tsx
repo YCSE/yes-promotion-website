@@ -1,45 +1,120 @@
 ﻿'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import Image from 'next/image'
 import { getAssetPath } from '@/lib/utils'
 
 interface TiaModalProps {
   isOpen: boolean
   onClose: () => void
+  triggerRef: RefObject<HTMLButtonElement | null>
 }
 
-const TiaModal = ({ isOpen, onClose }: TiaModalProps) => {
+const TiaModal = ({ isOpen, onClose, triggerRef }: TiaModalProps) => {
   const [isAnimating, setIsAnimating] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const overlayRef = useRef<HTMLDivElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const closingRef = useRef(false)
+  const wasOpenRef = useRef(false)
+  const previousOverflowRef = useRef('')
 
   useEffect(() => {
-    if (isOpen) {
-      setIsAnimating(true)
-    }
-  }, [isOpen])
+    setMounted(true)
+  }, [])
 
   const handleClose = () => {
+    if (closingRef.current) return
+    closingRef.current = true
     setIsAnimating(false)
     setTimeout(() => {
       onClose()
     }, 300)
   }
 
+  // Scroll lock: remember the previous value and restore exactly it.
   useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleClose()
-    }
-    if (isOpen) {
-      document.addEventListener('keydown', handleEsc)
-      document.body.style.overflow = 'hidden'
-    }
+    if (!isOpen) return
+    previousOverflowRef.current = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     return () => {
-      document.removeEventListener('keydown', handleEsc)
-      document.body.style.overflow = 'auto'
+      document.body.style.overflow = previousOverflowRef.current
     }
   }, [isOpen])
 
-  if (!isOpen) return null
+  // Background isolation: inert every body sibling of the portal overlay.
+  useEffect(() => {
+    if (!isOpen || !mounted || !overlayRef.current) return
+    const previous: Array<[HTMLElement, boolean]> = []
+    Array.from(document.body.children).forEach((child) => {
+      if (child !== overlayRef.current && child instanceof HTMLElement) {
+        const inertEl = child as HTMLElement & { inert: boolean }
+        previous.push([inertEl, inertEl.inert])
+        inertEl.inert = true
+      }
+    })
+    return () => {
+      previous.forEach(([child, wasInert]) => {
+        ;(child as HTMLElement & { inert: boolean }).inert = wasInert
+      })
+    }
+  }, [isOpen, mounted])
+
+  // Initial focus + reset the closing guard for a fresh open.
+  useEffect(() => {
+    if (!isOpen || !mounted) return
+    closingRef.current = false
+    setIsAnimating(true)
+    closeButtonRef.current?.focus()
+  }, [isOpen, mounted])
+
+  // Focus trap (forward and reverse wrap) + Escape, active through the
+  // closing animation so focus cannot leak while the panel unmounts.
+  useEffect(() => {
+    if (!isOpen || !mounted) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleClose()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const focusables = [closeButtonRef.current, scrollRef.current].filter(
+        (el): el is HTMLButtonElement | HTMLDivElement => el !== null
+      )
+      if (focusables.length === 0) return
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      const active = document.activeElement
+      if (active === last && !e.shiftKey) {
+        e.preventDefault()
+        first.focus()
+      } else if (active === first && e.shiftKey) {
+        e.preventDefault()
+        last.focus()
+      } else if (!focusables.includes(active as HTMLButtonElement | HTMLDivElement)) {
+        e.preventDefault()
+        ;(e.shiftKey ? last : first).focus()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+    // handleClose is stable enough for this effect; isOpen/mounted gate it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, mounted])
+
+  // Restore focus to the opener exactly once when dismissal completes.
+  useEffect(() => {
+    if (!isOpen && wasOpenRef.current) {
+      triggerRef.current?.focus()
+    }
+    wasOpenRef.current = isOpen
+  }, [isOpen, triggerRef])
+
+  if (!isOpen || !mounted) return null
 
   const features = [
     {
@@ -83,25 +158,32 @@ const TiaModal = ({ isOpen, onClose }: TiaModalProps) => {
     { value: '89%', label: '말하기 자신감 증가' }
   ]
 
-  return (
+  return createPortal((
     <div 
       className={`fixed inset-0 z-[9999] flex items-center justify-center transition-all duration-300 ${
         isAnimating ? 'opacity-100' : 'opacity-0'
       }`}
+      ref={overlayRef}
       onClick={handleClose}
     >
       {/* Backdrop */}
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
       
       {/* Modal Content */}
-      <div 
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tia-modal-title"
         className={`relative bg-white rounded-[10px] w-[90vw] max-w-[1200px] max-h-[85vh] overflow-hidden transform transition-all duration-300 ${
           isAnimating ? 'scale-100 translate-y-0' : 'scale-95 translate-y-10'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close Button - Glassmorphism */}
-        <button 
+        <button
+          ref={closeButtonRef}
+          type="button"
+          aria-label="닫기"
           onClick={handleClose}
           className="absolute top-6 right-6 w-12 h-12 flex items-center justify-center rounded-full bg-white/80 backdrop-blur-md border border-white/30 hover:bg-white/90 z-10 transition-all"
         >
@@ -111,7 +193,12 @@ const TiaModal = ({ isOpen, onClose }: TiaModalProps) => {
         </button>
 
         {/* Scrollable Content */}
-        <div className="overflow-y-auto max-h-[85vh] scroll-smooth">
+        <div
+          ref={scrollRef}
+          tabIndex={0}
+          aria-label="티아 안내 내용"
+          className="overflow-y-auto max-h-[85vh] scroll-smooth"
+        >
           {/* Header Section */}
           <div className="relative overflow-hidden bg-[#f4e9dc] px-8 pb-0 pt-12 text-black md:px-16 md:pb-0 md:pt-16">
             {/* Background Image */}
@@ -127,7 +214,7 @@ const TiaModal = ({ isOpen, onClose }: TiaModalProps) => {
             {/* Content */}
             <div className="relative z-10">
             <div className="max-w-[900px] mx-auto text-center">
-              <h1 className="type-h1 mb-2 text-black md:mb-2">
+              <h1 id="tia-modal-title" className="type-h1 mb-2 text-black md:mb-2">
                 AI 영어 선생님 티아
               </h1>
               <p className="mx-auto max-w-[600px] text-[18px] font-light leading-[28px] tracking-[-0.54px] text-primary md:text-[20px] md:leading-[32px] md:tracking-[-0.6px] lg:text-[24px] lg:leading-[36px] lg:tracking-[-0.72px]">
@@ -459,7 +546,7 @@ const TiaModal = ({ isOpen, onClose }: TiaModalProps) => {
         </div>
       </div>
     </div>
-  )
+  ), document.body)
 }
 
 export default TiaModal

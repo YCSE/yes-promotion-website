@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { format } from 'date-fns'
@@ -21,14 +21,114 @@ interface BlogPageClientProps {
 
 export default function BlogPageClient({ posts }: BlogPageClientProps) {
   const [displayCount, setDisplayCount] = useState(7) // Show featured + 6 posts initially
-  
+  const pendingFocusSlugRef = useRef<string | null>(null)
+  const linkRefs = useRef(new Map<string, HTMLAnchorElement>())
+
   const featuredPost = posts[0]
   const remainingPosts = posts.slice(1, displayCount)
   const hasMore = displayCount < posts.length
 
-  const handleLoadMore = () => {
+  // Keyboard activation only (native click detail 0 for Enter/Space): remember
+  // the first newly added post so the committed render can focus it once.
+  const handleLoadMore = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (event.detail === 0) {
+      pendingFocusSlugRef.current = posts[displayCount]?.slug ?? null
+    }
     setDisplayCount(prev => Math.min(prev + 6, posts.length))
   }
+
+  useEffect(() => {
+    const slug = pendingFocusSlugRef.current
+    if (!slug) return
+    pendingFocusSlugRef.current = null
+    linkRefs.current.get(slug)?.focus()
+  }, [displayCount])
+
+  // Save the expanded list state on the current /blog/ history entry before
+  // an unmodified same-tab primary activation of an article Link, so a
+  // browser Back can restore the count and last-read position. Next
+  // preserves custom history state on restoration and clears it on normal
+  // pushes, so fresh/direct visits start at 7 again.
+  const handleArticleClick = (event: React.MouseEvent<HTMLAnchorElement>, post: PostData) => {
+    if (
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.defaultPrevented ||
+      event.currentTarget.hasAttribute('target') ||
+      event.currentTarget.hasAttribute('download') ||
+      displayCount <= 7
+    ) {
+      return
+    }
+    try {
+      window.history.replaceState(
+        {
+          ...(window.history.state ?? {}),
+          ycseBlogList: {
+            count: displayCount,
+            slug: post.slug,
+            top: event.currentTarget.getBoundingClientRect().top,
+          },
+        },
+        ''
+      )
+    } catch {
+      // Storage/history unavailable: degrade to the previous reset behavior.
+    }
+  }
+
+  // Restore from this entry's history state on mount only (no SSR change:
+  // the first render stays at 7). After the expanded DOM commits, correct
+  // any lost position with one instant scoped delta if needed.
+  useEffect(() => {
+    const path = window.location.pathname.replace(/\/+$/, '') || '/'
+    if (path !== '/blog') return
+    let saved: unknown
+    try {
+      saved = (window.history.state as { ycseBlogList?: unknown } | null)?.ycseBlogList
+    } catch {
+      return
+    }
+    if (!saved || typeof saved !== 'object') return
+    const { count, slug, top } = saved as { count?: unknown; slug?: unknown; top?: unknown }
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 7 || count > posts.length) return
+    setDisplayCount(count)
+    if (typeof slug !== 'string' || !posts.some((post) => post.slug === slug)) return
+    if (typeof top !== 'number' || !Number.isFinite(top)) return
+    const frames: number[] = []
+    let cancelled = false
+    let attempts = 0
+    const tryCorrect = () => {
+      if (cancelled) return
+      const el = linkRefs.current.get(slug)
+      if (el) {
+        const delta = el.getBoundingClientRect().top - top
+        if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: 'instant' })
+        // Keep the expanded count, but let the browser restore newer scroll
+        // positions on subsequent visits to this entry.
+        try {
+          const state = window.history.state
+          if (state?.ycseBlogList === saved) {
+            window.history.replaceState({ ...state, ycseBlogList: { count } }, '')
+          }
+        } catch {
+          // The position has already been restored even if history is read-only.
+        }
+        return
+      }
+      if (++attempts >= 30) return
+      frames.push(requestAnimationFrame(tryCorrect))
+    }
+    frames.push(requestAnimationFrame(tryCorrect))
+    return () => {
+      cancelled = true
+      frames.forEach((id) => cancelAnimationFrame(id))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <div data-header-theme="light" className="min-h-screen bg-white">
@@ -44,8 +144,14 @@ export default function BlogPageClient({ posts }: BlogPageClientProps) {
           <>
             {/* Featured Post */}
             {featuredPost && (
-              <Link 
+              <Link
                 href={`/blog/${featuredPost.slug}`}
+                aria-label={featuredPost.title}
+                ref={(node) => {
+                  if (node) linkRefs.current.set(featuredPost.slug, node)
+                  else linkRefs.current.delete(featuredPost.slug)
+                }}
+                onClick={(event) => handleArticleClick(event, featuredPost)}
                 data-header-static-zone="true"
                 className="group block mb-[80px] md:mb-[100px]"
               >
@@ -100,10 +206,16 @@ export default function BlogPageClient({ posts }: BlogPageClientProps) {
             {remainingPosts.length > 0 && (
               <div className="mx-auto grid w-full max-w-[1080px] grid-cols-2 gap-4 mb-[40px] md:grid-cols-2 md:gap-10 lg:grid-cols-3 lg:mb-[50px]">
                 {remainingPosts.map((post) => (
-                  <Link 
-                    key={post.slug} 
+                  <Link
+                    key={post.slug}
                     href={`/blog/${post.slug}`}
-                    className="group"
+                    aria-label={post.title}
+                    onClick={(event) => handleArticleClick(event, post)}
+                    ref={(node) => {
+                      if (node) linkRefs.current.set(post.slug, node)
+                      else linkRefs.current.delete(post.slug)
+                    }}
+                    className="group scroll-mt-24 md:scroll-mt-28 scroll-mb-2"
                   >
                     <article className="bg-white h-full flex flex-col">
                       {/* Square Image */}

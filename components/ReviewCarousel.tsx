@@ -1,5 +1,7 @@
 'use client'
 
+import { useState } from 'react'
+
 interface Review {
   id: number
   name: string
@@ -114,6 +116,8 @@ const ReviewCard = ({ review }: { review: Review }) => {
 }
 
 const ReviewCarousel = () => {
+  const [isPaused, setIsPaused] = useState(false)
+
   return (
     <section
       id="reviews"
@@ -133,12 +137,27 @@ const ReviewCarousel = () => {
         </div>
       </div>
 
+      <div className="mb-8 flex justify-center px-5">
+        <button
+          type="button"
+          onClick={() => setIsPaused((paused) => !paused)}
+          className="cta-pill-button cta-pill-button-light scroll-mt-24 border-border-gray2 border-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yes-blue md:scroll-mt-28"
+        >
+          <span className="type-button-primary text-center text-black">
+            {isPaused ? '후기 자동 이동 재생' : '후기 자동 이동 일시정지'}
+          </span>
+        </button>
+      </div>
+
       <div className="relative w-full">
         <div className="absolute left-0 top-0 bottom-0 z-10 w-20 bg-gradient-to-r from-bg-blue to-transparent" />
         <div className="absolute right-0 top-0 bottom-0 z-10 w-20 bg-gradient-to-l from-bg-blue to-transparent" />
 
         <div className="mb-8 flex overflow-hidden">
-          <div className="flex animate-scroll-left hover:[animation-play-state:paused]">
+          <div
+            className="flex animate-scroll-left hover:[animation-play-state:paused]"
+            style={isPaused ? { animationPlayState: 'paused' } : undefined}
+          >
             {[...firstRow, ...firstRow].map((review, idx) => (
               <ReviewCard key={`row1-${idx}`} review={review} />
             ))}
@@ -146,7 +165,10 @@ const ReviewCarousel = () => {
         </div>
 
         <div className="flex overflow-hidden">
-          <div className="flex animate-scroll-right hover:[animation-play-state:paused]">
+          <div
+            className="flex animate-scroll-right hover:[animation-play-state:paused]"
+            style={isPaused ? { animationPlayState: 'paused' } : undefined}
+          >
             {[...secondRow, ...secondRow].map((review, idx) => (
               <ReviewCard key={`row2-${idx}`} review={review} />
             ))}
