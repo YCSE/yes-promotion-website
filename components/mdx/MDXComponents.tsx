@@ -116,19 +116,28 @@ export const MDXComponents = {
   ),
 
   // Images
-  img: ({ src, alt, node, ...props }: any) => (
-    <span className="block my-8">
-      <Image
-        src={src || ''}
-        alt={alt || ''}
-        width={900}
-        height={500}
-        className="rounded-[10px] border border-gray-100 w-full h-auto shadow-none"
-        {...props}
-      />
-      {alt && <span className="block text-center text-sm text-gray-500 mt-2 italic">{alt}</span>}
-    </span>
-  ),
+  img: ({ src, alt, node, ...props }: any) => {
+    // preprocessBoldMarkers in BlogPostClient turns **...** into literal
+    // <strong>...</strong> markers inside markdown alt text. Strip only
+    // those exact markers once and use the plain text for both the Image
+    // alt and the visible caption; React still escapes the result.
+    const plainAlt = typeof alt === 'string'
+      ? alt.split('<strong>').join('').split('</strong>').join('')
+      : ''
+    return (
+      <span className="block my-8">
+        <Image
+          src={src || ''}
+          alt={plainAlt}
+          width={900}
+          height={500}
+          className="rounded-[10px] border border-gray-100 w-full h-auto shadow-none"
+          {...props}
+        />
+        {plainAlt && <span className="block text-center text-sm text-gray-500 mt-2 italic">{plainAlt}</span>}
+      </span>
+    )
+  },
 
   // Tables
   table: ({ children, node, ...props }: any) => (
